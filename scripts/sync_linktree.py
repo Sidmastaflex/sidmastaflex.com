@@ -22,12 +22,46 @@ def fetch(url):
     req = urllib.request.Request(url, headers=UA)
     return urllib.request.urlopen(req, timeout=25).read()
 
+def find_links(data):
+    """Return the list of link dicts from Linktree's __NEXT_DATA__.
+
+    Linktree moved links from pageProps.account.links to pageProps.links
+    (Nov 2026). Try known paths first, then search the tree for any "links"
+    list of dicts with a "url" key so the next reshuffle doesn't break us.
+    """
+    pp = data.get("props", {}).get("pageProps", {})
+    for cand in (pp.get("links"), (pp.get("account") or {}).get("links")):
+        if isinstance(cand, list) and cand:
+            return cand
+
+    def walk(o):
+        if isinstance(o, dict):
+            v = o.get("links")
+            if isinstance(v, list) and v and isinstance(v[0], dict) and "url" in v[0]:
+                return v
+            for x in o.values():
+                r = walk(x)
+                if r:
+                    return r
+        elif isinstance(o, list):
+            for x in o:
+                r = walk(x)
+                if r:
+                    return r
+        return None
+
+    found = walk(data)
+    if not found:
+        raise SystemExit(f"Linktree page structure changed: no links list (pageProps keys: {sorted(pp)[:40]})")
+    return found
+
 def main():
     html = fetch("https://linktr.ee/sidmastaflex").decode("utf-8", "ignore")
     m = re.search(r'<script id="__NEXT_DATA__" type="application/json"[^>]*>(.*?)</script>', html, re.S)
     if not m:
         raise SystemExit("Linktree page structure changed: no __NEXT_DATA__")
-    links = json.loads(m.group(1))["props"]["pageProps"]["account"]["links"]
+    links = find_links(json.loads(m.group(1)))
+    print(f"Found {len(links)} Linktree link(s)")
 
     events = []
     for l in links:
