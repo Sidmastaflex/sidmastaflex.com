@@ -2,6 +2,8 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data:; media-src 'self'; connect-src https://script.google.com https://script.googleusercontent.com; base-uri 'none'; object-src 'none'; form-action 'none'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="robots" content="noindex, nofollow">
 <title>Worked with me? · Sidmastaflex Software Services</title>
@@ -211,6 +213,9 @@ function call(body) {
     .then(function (r) { return r.json(); })
     .then(function (j) { if (!j.ok) throw new Error(j.error || "upload failed"); return j; });
 }
+/* some browsers leave the type blank for phone formats; the server only takes photos and videos */
+var TYPES = { heic: "image/heic", heif: "image/heif", jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", webp: "image/webp", mov: "video/quicktime", mp4: "video/mp4", m4v: "video/x-m4v", mkv: "video/x-matroska", avi: "video/x-msvideo", webm: "video/webm" };
+function mime(f) { return f.type || TYPES[f.name.split(".").pop().toLowerCase()] || "application/octet-stream"; }
 function b64(blob) {
   return new Promise(function (res, rej) { var r = new FileReader(); r.onload = function () { res(String(r.result).split(",")[1]); }; r.onerror = rej; r.readAsDataURL(blob); });
 }
@@ -235,7 +240,7 @@ form.addEventListener("submit", async function (e) {
     for (var i = 0; i < picked.length; i++) {
       var f = picked[i].file;
       txt.textContent = "Uploading " + (i + 1) + " of " + picked.length + ": " + f.name;
-      var st = await call({ action: "start", folderId: init.folderId, fileName: f.name, label: picked[i].label, mimeType: f.type || "application/octet-stream", size: f.size });
+      var st = await call({ action: "start", folderId: init.folderId, fileName: f.name, label: picked[i].label, mimeType: mime(f), size: f.size });
       for (var off = 0; off < f.size; off += CHUNK) {
         var piece = f.slice(off, Math.min(off + CHUNK, f.size));
         await call({ action: "chunk", session: st.session, offset: off, total: f.size, data: await b64(piece) });

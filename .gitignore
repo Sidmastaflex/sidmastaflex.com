@@ -3,3 +3,7 @@ flyers.html
 assets/flyers_raw/
 assets/photos.json
 deploy_sidmastaflex.zip
+__pycache__/
+*.pyc
+.env
+_site/

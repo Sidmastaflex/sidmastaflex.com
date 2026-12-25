@@ -2,6 +2,8 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="base-uri 'none'; object-src 'none'; form-action 'none'; frame-src https://w.soundcloud.com https://www.tiktok.com">
+<meta name="referrer" content="strict-origin-when-cross-origin">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>SIDMASTAFLEX — DJ · Producer · Software Engineer</title>
 <meta name="description" content="Sidmastaflex — DJ, producer, software engineer, and beatboxer from the Inland Empire. Heavy basslines, deep grooves, genre-bending sets across Southern California. Booking & press kit.">
@@ -445,7 +447,7 @@ document.querySelectorAll('a[href^="#"]').forEach(a => {
 
 /* --- upcoming events (synced from Linktree via GitHub Action) --- */
 fetch("assets/events.json").then(r => r.ok ? r.json() : null).then(d => {
-  const evs = (d && d.events) || [];
+  const evs = ((d && d.events) || []).filter(ev => /^https:\/\//i.test(ev.url));
   if (!evs.length) { document.getElementById("upcoming-empty").hidden = false; return; }
   const grid = document.getElementById("upcoming-grid");
   evs.forEach(ev => {

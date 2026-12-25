@@ -4,6 +4,7 @@ Runs in GitHub Actions on a schedule. Only ticketing/RSVP links count as events;
 socials, music links, and the site's own link are ignored.
 """
 import os, re, json, hashlib, urllib.request
+from urllib.parse import parse_qs, urljoin, urlparse
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 EVENTS_JSON = os.path.join(ROOT, "assets", "events.json")
@@ -18,9 +19,41 @@ EVENT_DOMAINS = (
     "pear.us", "ticketmaster.", "axs.com", "etix.com", "showclix.com", "holdmyticket.com",
 )
 
+COUNTRY_TLD = r"(com|net|org|[a-z]{2}|com?\.[a-z]{2})$"
+MAX_BYTES = 15 * 1024 * 1024  # largest page or flyer we will download
+IMAGE_MAGIC = (b"\xff\xd8\xff", b"\x89PNG\r\n\x1a\n", b"GIF8")
+
+def is_event_url(url):
+    """True for an https link whose host really is a known ticketing site.
+
+    Checks the host, not the whole address, so https://evil.com/?x=dice.fm
+    does not pass. Entries ending in "." match any country version, such as
+    eventbrite.com or eventbrite.co.uk, but not eventbrite.evil.com.
+    """
+    parts = urlparse(url)
+    host = (parts.hostname or "").lower()
+    if parts.scheme != "https":
+        return False
+    for d in EVENT_DOMAINS:
+        if d.endswith("."):
+            if re.search(r"(^|\.)" + re.escape(d) + COUNTRY_TLD, host):
+                return True
+        elif host == d or host.endswith("." + d):
+            return True
+    return False
+
+def is_image(data):
+    return data.startswith(IMAGE_MAGIC) or (data[:4] == b"RIFF" and data[8:12] == b"WEBP")
+
 def fetch(url):
+    if urlparse(url).scheme != "https":
+        raise ValueError("refusing non-https address")
     req = urllib.request.Request(url, headers=UA)
-    return urllib.request.urlopen(req, timeout=25).read()
+    with urllib.request.urlopen(req, timeout=25) as res:
+        data = res.read(MAX_BYTES + 1)
+    if len(data) > MAX_BYTES:
+        raise ValueError("download too large")
+    return data
 
 def find_links(data):
     """Return the list of link dicts from Linktree's __NEXT_DATA__.
@@ -66,7 +99,7 @@ def main():
     events = []
     for l in links:
         url = (l.get("url") or "").strip()
-        if not url or not any(d in url.lower() for d in EVENT_DOMAINS):
+        if not is_event_url(url):
             continue
         eid = hashlib.sha1(url.encode()).hexdigest()[:12]
         ev = {"id": eid, "title": (l.get("title") or "").strip(), "url": url, "image": ""}
@@ -82,13 +115,11 @@ def main():
                 if im:
                     img_url = im.group(1).replace("&amp;", "&")
                     if "_next/image" in img_url:  # eventbrite proxy
-                        from urllib.parse import parse_qs, urlparse, urljoin
                         img_url = parse_qs(urlparse(img_url).query).get("url", [img_url])[0]
                     if img_url.startswith("/"):
-                        from urllib.parse import urljoin
                         img_url = urljoin(url, img_url)
                     data = fetch(img_url)
-                    if len(data) > 5000:
+                    if len(data) > 5000 and is_image(data):
                         os.makedirs(FLYER_DIR, exist_ok=True)
                         with open(img_path, "wb") as f:
                             f.write(data)
